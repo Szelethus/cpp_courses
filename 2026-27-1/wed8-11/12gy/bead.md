@@ -85,6 +85,7 @@ többet ne módosítsuk.
   * Ügyeljünk arra hogy a memória felszabadítás is szabályos legyen!
 
 Példa kimenet:
+```
 $ ./a.out hello
 hello
 hello
@@ -118,7 +119,7 @@ hello
 hello
 hello
 {rec: w=30.61, h=20.78, area=636.02}
-
+```
 
 ## Bónusz pont
 
