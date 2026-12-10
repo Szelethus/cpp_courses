@@ -1,0 +1,179 @@
+#include "falcon.h"
+#include "keyboard_listener.h"
+#include "terminal_draw.h"
+#include <stdbool.h>
+#include <stdlib.h>
+
+#define SIZE_BUMP 8
+#define SHIP_SIZE 5
+
+typedef struct {
+  struct {
+    int x;
+    int y;
+  } position;
+  int speed;
+  char desc;
+} Asteroid;
+
+typedef struct {
+  Asteroid *arr;
+  int size;
+  int cap;
+} Asteroids;
+
+void init_asteroids(Asteroids *asteroids) {
+  asteroids->size = 0;
+  asteroids->cap = 10;
+  asteroids->arr = malloc(sizeof(Asteroid) * asteroids->cap);
+};
+
+void destroy_asteroids(Asteroids *asteroids) {
+  free(asteroids->arr);
+  asteroids->size = asteroids->cap = 0;
+  asteroids->arr = NULL;
+}
+
+void draw_asteroid(Asteroid *asteroid) {
+  draw_char(asteroid->position.x, asteroid->position.y, asteroid->desc, WHITE);
+}
+
+void debug_asteroid(const Asteroid *asteroid) {
+  int w, h;
+  get_screen_size(&w, &h);
+  print_at(w / 2 - 1, h / 2 - 1, "(%d, %d), sp: %d, id: %c",
+           asteroid->position.x, asteroid->position.y, asteroid->speed,
+           asteroid->desc);
+}
+
+bool isValid(Asteroid *asteroid) {
+  return asteroid->position.y >= 0;
+}
+
+void invalidate(Asteroid *asteroid) {
+  asteroid->position.y = -1;
+  asteroid->desc = 'X';
+}
+
+void move_draw_asteroids(Asteroids *asteroids) {
+  int w, h;
+  get_screen_size(&w, &h);
+  for (int i = 0; i < asteroids->size; ++i) {
+    Asteroid *current = &asteroids->arr[i];
+    if (!isValid(current))
+      continue;
+
+    current->position.y += current->speed;
+
+    if (current->position.y <= h) {
+      debug_asteroid(current);
+      draw_asteroid(current);
+    } else 
+      invalidate(current);
+  }
+}
+
+Asteroid *findSpot(Asteroids *asteroids) {
+  for (int i = 0; i < asteroids->size; ++i) {
+    Asteroid *current = &asteroids->arr[i];
+    if (!isValid(current))
+      return current;
+  }
+
+  ++asteroids->size;
+
+  if (asteroids->size != asteroids->cap)
+    return &asteroids->arr[asteroids->size];
+
+  asteroids->cap += SIZE_BUMP;
+  Asteroid *newArr = realloc(asteroids->arr, sizeof(Asteroid) * asteroids->cap);
+  if (newArr == NULL) {
+    free(asteroids->arr);
+    exit(1);
+  }
+  asteroids->arr = newArr;
+  return &asteroids->arr[asteroids->size];
+}
+
+int getRand(int min, int max) { return rand() % (max - min) + min; }
+
+void update_asteroids(Asteroids *asteroids) {
+  if (rand() % 9 > 3)
+    return;
+
+  int w, h;
+  get_screen_size(&w, &h);
+
+  Asteroid *current = findSpot(asteroids);
+  current->position.y = 0;
+  current->position.x = getRand(0, w);
+  current->speed = 1;
+  current->desc = 'a';
+}
+
+void move_ship(Ship *ship, Action *action) {
+  int w, h;
+  get_screen_size(&w, &h);
+  switch (*action) {
+  case None:
+    break;
+  case MoveLeft:
+    if (ship->position.x >= 0)
+      --ship->position.x;
+    break;
+  case MoveRight:
+    if (ship->position.x <= w - SHIP_SIZE)
+      ++ship->position.x;
+    break;
+  case Shoot:
+    break;
+  }
+}
+
+bool check_collision(const Asteroids *asteroids, const Ship *ship) {
+  const int shipX = ship->position.x;
+
+  int w, h;
+  get_screen_size(&w, &h);
+
+  for (int i = 0; i < asteroids->size; ++i) {
+    if (!isValid(&asteroids->arr[i]))
+        continue;
+
+    const int asteroidX = asteroids->arr[i].position.x;
+    const int asteroidY = asteroids->arr[i].position.y;
+
+    if (asteroidY <= (h - SHIP_SIZE))
+      continue;
+    // print_at(w / 2 - 2, h / 2 - 2, "[%d, %d]", ship->position.x,
+    // ship->position.y); debug_asteroid(&asteroids->arr[i]);
+    if (asteroidX >= shipX && asteroidX <= shipX + SHIP_SIZE)
+      return true;
+  }
+  return false;
+}
+
+int main() {
+  Action *action = malloc(sizeof(Action));
+  start_keyboard_listener_async(action);
+  *action = None;
+  int w, h;
+  get_screen_size(&w, &h);
+  Asteroids asteroids;
+  init_asteroids(&asteroids);
+  Ship ship = {.position.x = w / 2, .position.y = h };
+  while (*action != QUIT) {
+    clear_screen();
+    move_ship(&ship, action);
+    draw_mfalcon(&ship);
+    update_asteroids(&asteroids);
+    move_draw_asteroids(&asteroids);
+    if (check_collision(&asteroids, &ship)) {
+      print_at(w / 2, h / 2, "LOSS!!!!!!");
+      break;
+    }
+    sleep_ms(50);
+  }
+  free(action);
+  destroy_asteroids(&asteroids);
+}
